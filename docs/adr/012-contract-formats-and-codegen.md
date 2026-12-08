@@ -35,3 +35,11 @@ A decision was made to have the following contract format and codegen rules:
 **Cons:** manual HTTP handler and JSON tags in Go (bugs are caught only by tests with `libopenapi-validator`), manual TS client (plus a `typescript ^5` peer warning on install), updating the pinned commit in `interline-app` and passing `CONTRACTS_DIR` for `engine` tests; `security-defined` and error bodies remain deferred until P2.7 and P2.8.
 
 **When to revisit:** re-evaluate Go codegen (`oapi-codegen`) when the second REST endpoint (Phase 2 search) is added to `engine`.
+
+## Amendment 2026-12-08: spec version in engine tests
+
+**Context.** Engine tests read the spec from `CONTRACTS_DIR`. Locally this is the sibling `interline-contracts` folder as it is: any branch, uncommitted edits. Engine CI had no copy of the spec, so the test was skipped and CI stayed green with any JSON. Types in `interline-app` are generated from the pinned commit `a36b031`.
+
+**Decision.** Engine CI checks out `interline-contracts` at the same pinned commit as the types in `interline-app` and passes its absolute path via `CONTRACTS_DIR`. Tests run with `-count=1` because the Go test cache does not track files outside the module. In CI (`CI=true`) the contract test fails when `CONTRACTS_DIR` is not set, while locally it is skipped.
+
+**Consequences.** Both sides are checked against the same version of the spec, and a new version reaches `engine` only through a PR that moves the hash. The cost: one contract change means two PRs, while a local run still reads the sibling folder. Revisit when the hash moves more than once a week: then automate the bump.
