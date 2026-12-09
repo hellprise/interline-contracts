@@ -38,8 +38,8 @@ A decision was made to have the following contract format and codegen rules:
 
 ## Amendment 2026-12-08: spec version in engine tests
 
-**Context.** Engine tests read the spec from `CONTRACTS_DIR`. Locally this is the sibling `interline-contracts` folder as it is: any branch, uncommitted edits. Engine CI had no copy of the spec, so the test was skipped and CI stayed green with any JSON. Types in `interline-app` are generated from the pinned commit `a36b031`.
+**Context.** Engine tests read the spec from `CONTRACTS_DIR`. Locally this is the sibling `interline-contracts` folder as it is: any branch, uncommitted edits. Engine CI had no copy of the spec, so the contract test was skipped and CI stayed green with any JSON. Types in `interline-app` are generated from the pinned commit `a36b031`.
 
 **Decision.** Engine CI checks out `interline-contracts` at the same pinned commit as the types in `interline-app` and passes its absolute path via `CONTRACTS_DIR`. Tests run with `-count=1` because the Go test cache does not track files outside the module. In CI (`CI=true`) the contract test fails when `CONTRACTS_DIR` is not set, while locally it is skipped.
 
-**Consequences.** Both sides are checked against the same version of the spec, and a new version reaches `engine` only through a PR that moves the hash. The cost: one contract change means two PRs, while a local run still reads the sibling folder. Revisit when the hash moves more than once a week: then automate the bump.
+**Consequences.** Both sides are checked against the same version of the spec, and a new version reaches `engine` only through a PR that moves the hash. The cost: one contract change means two follow-up PRs (new types in interline-app, new hash in engine CI), while a local run still reads the sibling folder. Revisit when the hash moves more than once a week: then automate the bump.
