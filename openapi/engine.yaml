@@ -246,20 +246,20 @@ components:
           example: 220
         from:
           type: string
-          example: PRG
+          example: AMS
         to:
           type: string
-          example: MUC
+          example: VIE
         departure:
           type: string
           format: date-time
           description: UTC.
-          example: "2026-12-28T08:53:00Z"
+          example: "2026-11-02T05:14:00Z"
         arrival:
           type: string
           format: date-time
           description: UTC.
-          example: "2026-12-28T14:25:00Z"
+          example: "2026-11-02T06:16:00Z"
         price:
           description: Economy price for one passenger.
           $ref: "#/components/schemas/Money"
@@ -288,7 +288,7 @@ components:
       description: Codes of the airlines that did not answer or failed.
       items:
         type: string
-        example: Q2
+        example: K5
 
     SearchSummary:
       type: object
