@@ -1,8 +1,8 @@
 openapi: 3.1.0
 info:
   title: Interline engine API
-  version: 1.0.0
-  description: Seat availability of flights, served by interline-engine.
+  version: 1.1.0
+  description: Seat availability, trip search and single trips, served by interline-engine.
   license:
     name: MIT
     identifier: MIT
@@ -37,6 +37,96 @@ paths:
         5XX:
           description: The engine failed, for example the database is down.
 
+  /v1/itineraries/{id}:
+    get:
+      operationId: getItinerary
+      summary: One trip with current prices
+      parameters:
+        - $ref: "#/components/parameters/ItineraryId"
+        - $ref: "#/components/parameters/Pax"
+      responses:
+        "200":
+          description: The trip in the same shape as a search line.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Itinerary"
+        "400":
+          description: id is not one or two flight keys or pax is not from 1 to 9.
+        "404":
+          description: No such flight or the flights do not connect, for example the layover is not from 1 to 12 hours.
+        "409":
+          description: The trip exists, but there are not enough economy seats for pax.
+        "504":
+          description: At least one airline of the trip did not answer, so the price is unknown.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [failedAirlines]
+                properties:
+                  failedAirlines:
+                    $ref: "#/components/schemas/FailedAirlines"
+              example:
+                failedAirlines: [X9]
+        5XX:
+          description: The engine failed, for example the database is down.
+
+  /v1/search:
+    get:
+      operationId: searchItineraries
+      summary: Trips between two airports on one day, as a stream
+      parameters:
+        - $ref: "#/components/parameters/From"
+        - $ref: "#/components/parameters/To"
+        - $ref: "#/components/parameters/Date"
+        - $ref: "#/components/parameters/Pax"
+      responses:
+        "200":
+          description: One JSON object per line; the schema describes one line. Each trip is sent once, when all its flights are priced. Trips without enough economy seats for pax are left out. The last line is always a summary, even when there are no trips. A stream without a summary was cut off.
+          content:
+            application/x-ndjson:
+              schema:
+                $ref: "#/components/schemas/SearchLine"
+              examples:
+                trip:
+                  value:
+                    type: itinerary
+                    id: Z4-122-2026-12-21~X9-153-2026-12-21
+                    segments:
+                      - flightKey: Z4-122-2026-12-21
+                        airline: Z4
+                        number: 122
+                        from: MUC
+                        to: PRG
+                        departure: "2026-12-21T08:53:00Z"
+                        arrival: "2026-12-21T11:15:00Z"
+                        price:
+                          amount: 8900
+                          currency: EUR
+                      - flightKey: X9-153-2026-12-21
+                        airline: X9
+                        number: 153
+                        from: PRG
+                        to: LIS
+                        departure: "2026-12-21T15:06:00Z"
+                        arrival: "2026-12-21T17:06:00Z"
+                        price:
+                          amount: 12550
+                          currency: EUR
+                    total:
+                      amount: 42900
+                      currency: EUR
+                lastLine:
+                  value:
+                    type: summary
+                    status: partial
+                    failedAirlines: [K5]
+        "400":
+          description: A parameter is missing or malformed or from equals to.
+        5XX:
+          description: The engine failed before the first line.
+
 components:
   parameters:
     FlightKey:
@@ -48,6 +138,57 @@ components:
         type: string
         pattern: "^[A-Z0-9]{2}-[1-9][0-9]{0,3}-[0-9]{4}-(0[1-9]|1[0-2])-(0[1-9]|[12][0-9]|3[01])$"
         example: V8-220-2026-11-02
+
+    ItineraryId:
+      name: id
+      in: path
+      required: true
+      description: Flight keys in order, joined by "~". One key is a direct trip, two keys are a trip with one connection.
+      schema:
+        type: string
+        pattern: "^[A-Z0-9]{2}-[1-9][0-9]{0,3}-[0-9]{4}-(0[1-9]|1[0-2])-(0[1-9]|[12][0-9]|3[01])(~[A-Z0-9]{2}-[1-9][0-9]{0,3}-[0-9]{4}-(0[1-9]|1[0-2])-(0[1-9]|[12][0-9]|3[01]))?$"
+        example: Z4-122-2026-12-21~X9-153-2026-12-21
+
+    Pax:
+      name: pax
+      in: query
+      required: true
+      description: Number of passengers.
+      schema:
+        type: integer
+        minimum: 1
+        maximum: 9
+        example: 4
+
+    From:
+      name: from
+      in: query
+      required: true
+      description: IATA code of the departure airport.
+      schema:
+        type: string
+        pattern: "^[A-Z]{3}$"
+        example: LIS
+
+    To:
+      name: to
+      in: query
+      required: true
+      description: IATA code of the arrival airport.
+      schema:
+        type: string
+        pattern: "^[A-Z]{3}$"
+        example: PRG
+
+    Date:
+      name: date
+      in: query
+      required: true
+      description: UTC departure date of the first flight.
+      schema:
+        type: string
+        format: date
+        example: "2026-12-31"
 
   schemas:
     FlightAvailability:
@@ -73,3 +214,97 @@ components:
           type: integer
           minimum: 0
           example: 2
+
+    Money:
+      type: object
+      required: [amount, currency]
+      properties:
+        amount:
+          type: integer
+          minimum: 0
+          description: Cents.
+          example: 8500
+        currency:
+          type: string
+          pattern: "^[A-Z]{3}$"
+          example: EUR
+
+    Segment:
+      type: object
+      required:
+        [flightKey, airline, number, from, to, departure, arrival, price]
+      properties:
+        flightKey:
+          type: string
+          example: V8-220-2026-11-02
+        airline:
+          type: string
+          example: V8
+        number:
+          type: integer
+          minimum: 1
+          example: 220
+        from:
+          type: string
+          example: PRG
+        to:
+          type: string
+          example: MUC
+        departure:
+          type: string
+          format: date-time
+          description: UTC.
+          example: "2026-12-28T08:53:00Z"
+        arrival:
+          type: string
+          format: date-time
+          description: UTC.
+          example: "2026-12-28T14:25:00Z"
+        price:
+          description: Economy price for one passenger.
+          $ref: "#/components/schemas/Money"
+
+    Itinerary:
+      type: object
+      required: [type, id, segments, total]
+      properties:
+        type:
+          const: itinerary
+        id:
+          type: string
+          example: Z4-122-2026-12-21~X9-153-2026-12-21
+        segments:
+          type: array
+          minItems: 1
+          maxItems: 2
+          items:
+            $ref: "#/components/schemas/Segment"
+        total:
+          description: Price for all passengers, the sum of the segment prices times pax.
+          $ref: "#/components/schemas/Money"
+
+    FailedAirlines:
+      type: array
+      description: Codes of the airlines that did not answer or failed.
+      items:
+        type: string
+        example: Q2
+
+    SearchSummary:
+      type: object
+      required: [type, status, failedAirlines]
+      properties:
+        type:
+          const: summary
+        status:
+          type: string
+          enum: [complete, partial]
+          example: complete
+          description: Partial means some airlines did not answer, so some trips are missing.
+        failedAirlines:
+          $ref: "#/components/schemas/FailedAirlines"
+
+    SearchLine:
+      oneOf:
+        - $ref: "#/components/schemas/Itinerary"
+        - $ref: "#/components/schemas/SearchSummary"
